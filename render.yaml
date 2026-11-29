@@ -1,0 +1,7 @@
+# One-click deploy on Render (free tier). Uses the Dockerfile; no keys needed.
+services:
+  - type: web
+    name: bolo-khata
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health

@@ -22,6 +22,8 @@ npm install
 npm start
 ```
 
+**Deploy your own copy:** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/h4ck3rx99-stack/bolo-khata)
+
 Use **Chrome (desktop or Android)** for the mic. Speech-to-text and text-to-speech use the browser's built-in Web Speech API. Other browsers can use the "Ya yahan likhiye" text box, which runs the same flow.
 
 ## Core voice flow
