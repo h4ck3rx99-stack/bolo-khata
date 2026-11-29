@@ -1,0 +1,17 @@
+services:
+  bolo-khata:
+    build: .
+    container_name: bolo-khata
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      # Optional. Leave empty and the app uses its built-in parser.
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
+    volumes:
+      - khata-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  khata-data:
