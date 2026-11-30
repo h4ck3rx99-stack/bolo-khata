@@ -254,6 +254,30 @@
   }
 
   // ------------------------------------------------------------ speech input
+  const MIC_BLOCKED = 'Mic ki permission band hai. Address bar mein 🔒 icon dabaiye → Microphone → Allow, phir page reload kariye. Tab tak neeche likh kar entry kariye.';
+  const BRAVE_MSG = 'Brave browser mein voice nahi chalti. Chrome ya Edge mein kholiye, ya neeche likhiye.';
+  const UNSUPPORTED_MSG = 'Is browser mein voice support nahi hai (Firefox/Safari/app ke andar ka browser). Chrome ya Edge mein kholiye, ya neeche likh kar bhejiye.';
+  function micMsg(t) { hideCard(); $('replyText').textContent = t; }
+  let micReady = false;
+  // Ask for the microphone explicitly on the first tap, so the browser always shows its permission prompt.
+  async function ensureMic() {
+    if (micReady) return true;
+    if (!window.isSecureContext) { micMsg('Mic sirf https:// link par chalta hai. Page ko https se kholiye.'); return false; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true; // let speech recognition ask instead
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      micReady = true;
+      return true;
+    } catch (err) {
+      const n = err && err.name;
+      if (n === 'NotAllowedError' || n === 'SecurityError') micMsg(MIC_BLOCKED);
+      else if (n === 'NotFoundError' || n === 'OverconstrainedError') micMsg('Mic nahi mila. Mic/headset lagaiye ya Windows settings mein mic on kariye.');
+      else if (n === 'NotReadableError') micMsg('Mic koi aur app use kar raha hai (Zoom/Meet?). Use band karke phir try kariye.');
+      else micMsg('Mic shuru nahi hua (' + (n || 'error') + '). Neeche likh kar bhi entry kar sakte hain.');
+      return false;
+    }
+  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null; let listening = false; let gotResult = false; let silenceTimer = null; let listenMode = 'idle';
 
@@ -266,7 +290,7 @@
 
   function listen(mode, userInitiated) {
     if (!SR) {
-      if (userInitiated) $('replyText').textContent = 'Is browser mein mic support nahi hai. Chrome mein kholiye, ya neeche likh kar bhejiye.';
+      if (userInitiated) micMsg(UNSUPPORTED_MSG);
       return;
     }
     stopListening(true);
@@ -291,8 +315,14 @@
       }
     };
     rec.onerror = (ev) => {
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') $('replyText').textContent = 'Mic ki permission dijiye (browser settings), ya neeche likhiye.';
-      else if (ev.error === 'network') $('replyText').textContent = 'Mic ke liye internet chahiye. Abhi neeche likh kar entry kariye, baad mein sync ho jayegi.';
+      const e = ev.error;
+      if (e === 'aborted') return;
+      if (e === 'no-speech') { if (listenMode !== 'confirm') micMsg('Kuch suna nahi. Mic dabakar phir se boliye.'); return; }
+      if (e === 'not-allowed' || e === 'service-not-allowed') { micReady = false; micMsg(MIC_BLOCKED); return; }
+      if (e === 'audio-capture') { micMsg('Mic nahi mila. Mic/headset lagaiye ya Windows settings mein mic on kariye.'); return; }
+      if (e === 'network') { micMsg(navigator.brave ? BRAVE_MSG : 'Mic ke liye internet chahiye. Abhi neeche likh kar entry kariye, baad mein sync ho jayegi.'); return; }
+      if (e === 'language-not-supported') { micMsg('Yeh bhasha is browser mein nahi chalti. Madad tab mein Hindi ya English chuniye.'); return; }
+      micMsg('Mic error: ' + e + '. Neeche likh kar bhi entry kar sakte hain.');
     };
     rec.onend = () => {
       listening = false;
@@ -302,7 +332,7 @@
         if (listenMode === 'confirm' && state.convo.mode === 'confirmEntry') saveDraft();
       }
     };
-    try { rec.start(); listening = true; setMic('listening'); } catch { setMic('idle'); }
+    try { rec.start(); listening = true; setMic('listening'); } catch (err) { setMic('idle'); micMsg('Mic shuru nahi hua (' + (err && err.name || 'error') + '). Page reload karke phir try kariye.'); }
     // the owner has 6 seconds to answer a confirmation, else it is kept as a draft
     if (listenMode === 'confirm') silenceTimer = setTimeout(() => { if (!gotResult) stopListening(); }, 6000);
   }
@@ -737,9 +767,12 @@
   ];
 
   function init() {
-    $('micBtn').addEventListener('click', () => {
+    $('micBtn').addEventListener('click', async () => {
       if (window.speechSynthesis) speechSynthesis.cancel();
       if (listening) { stopListening(); return; }
+      if (!SR) { micMsg(UNSUPPORTED_MSG); return; }
+      setMic('listening');
+      if (!(await ensureMic())) { setMic('idle'); return; }
       listen(state.convo.mode === 'confirmEntry' ? 'confirm' : 'idle', true);
     });
     $('yesBtn').addEventListener('click', () => { stopListening(true); handle('haan', 1, 'tap'); });
